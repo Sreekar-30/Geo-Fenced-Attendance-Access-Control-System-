@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Smart Attendance</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:'Segoe UI',sans-serif;
+}
+
+body{
+min-height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+background:#0f172a;
+overflow:hidden;
+position:relative;
+}
+
+body::before{
+content:'';
+position:absolute;
+width:450px;
+height:450px;
+background:#6c63ff;
+filter:blur(160px);
+top:-120px;
+left:-120px;
+opacity:.4;
+border-radius:50%;
+}
+
+body::after{
+content:'';
+position:absolute;
+width:450px;
+height:450px;
+background:#00d4ff;
+filter:blur(160px);
+bottom:-120px;
+right:-120px;
+opacity:.3;
+border-radius:50%;
+}
+
+.card{
+width:900px;
+max-width:95%;
+padding:35px;
+border-radius:30px;
+
+background:rgba(255,255,255,0.05);
+backdrop-filter:blur(25px);
+-webkit-backdrop-filter:blur(25px);
+
+border:1px solid rgba(255,255,255,0.08);
+
+box-shadow:
+0 20px 60px rgba(0,0,0,.4);
+
+color:white;
+z-index:2;
+}
+
+h2{
+font-size:38px;
+font-weight:700;
+text-align:center;
+margin-bottom:25px;
+background:linear-gradient(
+90deg,
+#00d4ff,
+#6c63ff
+);
+-webkit-background-clip:text;
+color:transparent;
+}
+
+input{
+width:100%;
+padding:16px;
+margin-bottom:12px;
+
+border-radius:15px;
+border:1px solid rgba(255,255,255,.08);
+
+background:rgba(255,255,255,.05);
+
+color:white;
+font-size:15px;
+}
+
+input::placeholder{
+color:#94a3b8;
+}
+
+input:focus{
+outline:none;
+border-color:#6c63ff;
+box-shadow:
+0 0 0 4px rgba(108,99,255,.15);
+}
+
+button{
+width:100%;
+height:54px;
+margin-top:10px;
+
+border:none;
+border-radius:15px;
+
+font-size:15px;
+font-weight:600;
+
+cursor:pointer;
+transition:.3s;
+}
+
+button:hover{
+transform:translateY(-3px);
+}
+
+.register{
+background:
+linear-gradient(
+135deg,
+#00d4ff,
+#3a7bd5
+);
+
+color:white;
+}
+
+.login{
+background:
+linear-gradient(
+135deg,
+#7f5af0,
+#6246ea
+);
+
+color:white;
+}
+
+#status{
+margin-top:15px;
+text-align:center;
+font-weight:600;
+}
+
+.success{
+color:#22c55e;
+}
+
+.error{
+color:#ef4444;
+}
+
+#todayStatus{
+margin-top:20px;
+
+padding:20px;
+
+background:
+rgba(255,255,255,.05);
+
+border-radius:20px;
+
+line-height:1.8;
+}
+
+#actions{
+display:none;
+margin-top:25px;
+}
+
+table{
+width:100%;
+margin-top:20px;
+border-collapse:collapse;
+
+background:
+rgba(255,255,255,.04);
+
+border-radius:15px;
+overflow:hidden;
+}
+
+th{
+background:
+rgba(255,255,255,.08);
+}
+
+th,td{
+padding:12px;
+text-align:left;
+color:white;
+}
+
+tr{
+border-bottom:
+1px solid rgba(255,255,255,.05);
+}
+
+canvas{
+margin-top:20px;
+background:
+rgba(255,255,255,.04);
+padding:15px;
+border-radius:20px;
+}
+
+hr{
+border:none;
+height:1px;
+background:
+rgba(255,255,255,.08);
+margin:20px 0;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="card">
+
+  <h2>Smart Attendance</h2>
+
+  <input id="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+
+  <button class="register" onclick="register()">Register</button>
+  <button class="login" onclick="login()">Login</button>
+
+  <div id="actions">
+
+    <p id="todayStatus"></p>
+
+    <button id="inBtn" onclick="punchIn()">🟢 Punch In</button>
+    <button id="outBtn" onclick="punchOut()">🔴 Punch Out</button>
+
+    <hr>
+
+    <button onclick="downloadExcel()">📊 Download Excel</button>
+    <button onclick="loadAll()">📋 Admin Dashboard</button>
+    <button onclick="logout()">🚪 Logout</button>
+
+    <canvas id="chart"></canvas>
+    <div id="admin"></div>
+
+  </div>
+
+  <p id="status"></p>
+
+</div>
+
+<script>
+
+let loginDistance = 0;
+
+// STATUS
+function show(msg, type="success") {
+  const el = document.getElementById("status");
+  el.innerText = msg;
+  el.className = type;
+}
+
+// LOCATION
+function getLocation() {
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve(pos.coords),
+      () => resolve({ latitude:17.7286, longitude:83.3147 })
+    );
+  });
+}
+
+// REGISTER
+async function register() {
+  const loc = await getLocation();
+
+  const res = await fetch(api("register"), {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({
+      email: emailEl().value,
+      password: passEl().value,
+      allowedLocation: loc
+    })
+  });
+
+  show((await res.json()).message);
+}
+
+// LOGIN
+async function login() {
+  const loc = await getLocation();
+
+  const res = await fetch(api("login"), {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({
+      email: emailEl().value,
+      password: passEl().value,
+      latitude: loc.latitude,
+      longitude: loc.longitude
+    })
+  });
+
+  const data = await res.json();
+
+  if (data.success) {
+    loginDistance = data.distance;
+
+    document.getElementById("actions").style.display = "block";
+
+    show(`✅ Logged in (${loginDistance.toFixed(2)}m)`);
+
+    loadTodayStatus();
+    loadChart();
+
+  } else show(data.message, "error");
+}
+
+// TODAY STATUS
+async function loadTodayStatus() {
+  const res = await fetch(api("today/" + emailEl().value));
+  const d = await res.json();
+
+  document.getElementById("todayStatus").innerHTML =
+    d.email
+      ? `📅 <b>Today</b><br>
+         🟢 In: ${d.punchIn || "-"}<br>
+         🔴 Out: ${d.punchOut || "-"}<br>
+         ⏱ Hours: ${d.workingHours || 0}`
+      : "📅 No attendance today";
+}
+
+// PUNCH IN
+async function punchIn() {
+  const loc = await getLocation();
+
+  const res = await fetch(api("punch-in"), {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      email: emailEl().value,
+      distance: loginDistance,
+      latitude: loc.latitude,
+      longitude: loc.longitude
+    })
+  });
+
+  const data = await res.json();
+
+  if (data.message.includes("Punch In"))
+    document.getElementById("inBtn").disabled = true;
+
+  show(data.message);
+  loadTodayStatus();
+}
+
+// PUNCH OUT
+async function punchOut() {
+  const res = await fetch(api("punch-out"), {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({ email: emailEl().value })
+  });
+
+  const data = await res.json();
+
+  if (data.message.includes("Punch Out"))
+    document.getElementById("outBtn").disabled = true;
+
+  show(data.message);
+  loadTodayStatus();
+}
+
+// ADMIN TABLE
+async function loadAll() {
+  const res = await fetch(api("all"));
+  const data = await res.json();
+
+  if (!Array.isArray(data)) return;
+
+  let html = `
+    <h4>📋 Attendance Records</h4>
+    <table>
+      <tr>
+        <th>Email</th>
+        <th>Date</th>
+        <th>Distance</th>
+        <th>Hours</th>
+      </tr>
+  `;
+
+  data.forEach(r => {
+    html += `
+      <tr>
+        <td>${r.email}</td>
+        <td>${r.date}</td>
+        <td>${(r.distance || 0).toFixed(1)} m</td>
+        <td>${r.workingHours || 0} hrs</td>
+      </tr>
+    `;
+  });
+
+  html += "</table>";
+
+  document.getElementById("admin").innerHTML = html;
+}
+
+// CHART
+async function loadChart() {
+  const res = await fetch(api("all"));
+  const data = await res.json();
+
+  if (!Array.isArray(data)) return;
+
+  const labels = data.map(r => r.email.split("@")[0]);
+  const distances = data.map(r => r.distance || 0);
+
+  const ctx = document.getElementById("chart");
+
+  // destroy old chart
+  if (window.myChart) {
+    window.myChart.destroy();
+  }
+
+  window.myChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: "Distance (m)",
+        data: distances,
+        borderColor: "#6c63ff",
+        backgroundColor: "rgba(108,99,255,0.1)",
+        tension: 0.4,
+        fill: true,
+        pointRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true }
+      }
+    }
+  });
+}
+
+// LOGOUT
+function logout() {
+  document.getElementById("actions").style.display = "none";
+  show("Logged out");
+}
+
+// HELPERS
+const api = (p) => `http://localhost:3000/api/auth/${p}`;
+const emailEl = () => document.getElementById("email");
+const passEl = () => document.getElementById("password");
+
+</script>
+
+</body>
+</html>
